@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Final Exam Practice</title>
+<style>
+:root{color-scheme:light;--ink:#192c27;--muted:#50665e;--green:#095c46;--line:#cbd8ce;--paper:#fffefa;--bg:#f1f4ec}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible Next",system-ui,sans-serif}
+main{width:min(740px,100%);margin:auto;padding:clamp(18px,5vw,54px) 16px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:24px}
+.logo{display:grid;place-items:center;background:var(--green);color:white;border-radius:10px;width:44px;height:44px;font:700 18px monospace}
+h1{font:700 clamp(24px,5vw,36px)/1.1 Georgia,serif;letter-spacing:-.035em;margin:0}
+h2{font:600 clamp(21px,4vw,31px)/1.23 Georgia,serif;letter-spacing:-.02em;margin:18px 0 21px;overflow-wrap:anywhere}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:clamp(18px,4vw,32px);box-shadow:0 6px 25px #1b3e2410}
+small,.muted{color:var(--muted)}
+.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.pill{display:inline-block;background:#deede4;color:#245640;border-radius:8px;font-size:13px;font-weight:700;padding:4px 9px}
+.controls{display:grid;grid-template-columns:minmax(0,2fr) minmax(86px,1fr);gap:15px;margin:16px 0}
+label{display:block;font-size:14px;font-weight:650}
+select{width:100%;margin-top:5px;padding:10px;background:white;border:1px solid #9aaa9e;border-radius:8px;color:var(--ink);font:inherit}
+button{font:inherit;cursor:pointer}
+.primary,.secondary{border-radius:9px;padding:10px 16px;font-weight:650}
+.primary{border:1px solid var(--green);background:var(--green);color:white}
+.secondary{border:1px solid var(--line);background:transparent;color:var(--green)}
+button:focus-visible,select:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid #a86615;outline-offset:3px}
+button:disabled{cursor:default}
+progress{width:100%;height:8px;accent-color:var(--green);margin:14px 0 1px;display:block}
+.choices{display:grid;gap:9px}
+.choice{display:flex;gap:12px;align-items:baseline;text-align:left;color:var(--ink);background:white;border:1px solid var(--line);border-radius:10px;padding:13px;width:100%}
+.choice:not(:disabled):hover{background:#eff5ee;border-color:var(--green)}
+.letter{flex:0 0 27px;text-align:center;border:1px solid #c3cfc6;border-radius:6px;font:600 14px/25px monospace}
+.choice.good{background:#e1f0e4;border-color:#48875c}
+.choice.bad{background:#fbebe7;border-color:#b06554}
+.feedback{background:#f0f3eb;padding:14px;border-radius:9px;margin:16px 0}
+.feedback strong,.feedback span{display:block}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+details{margin-top:19px;border-top:1px solid var(--line);padding-top:12px;color:var(--muted);font-size:14px}
+summary{cursor:pointer;color:var(--green);width:fit-content}
+input[type=file]{max-width:100%;font:inherit}
+.note{font-size:14px;color:var(--muted);margin:10px 0 0}
+[hidden]{display:none!important}
+@media(max-width:420px){.controls{grid-template-columns:1fr}.card{padding:17px}}
+</style>
+</head>
+<body>
+<main>
+<header><span class="logo" aria-hidden="true">&lt;/&gt;</span><h1>Final exam practice</h1></header>
+<section id="setup" class="card">
+  <span class="pill" id="bankCount"></span>
+  <h2>Build a practice quiz</h2>
+  <p class="muted" id="description"></p>
+  <div class="controls">
+    <label>Topic<select id="topic"></select></label>
+    <label>Questions<select id="length"></select></label>
+  </div>
+  <button class="primary" id="start">Start quiz →</button>
+  <details><summary>Use the original Markdown bank</summary>
+    <p>The built-in questions use condensed wording. Load <b>FINAL_EXAM_1000_QUESTIONS.md</b> for its exact questions, choices, and explanations. The file is read in your browser.</p>
+    <label>Question bank <input id="file" type="file" accept=".md,.txt,text/plain,text/markdown"></label>
+    <p id="fileNote" role="status"></p>
+  </details>
+</section>
+<section id="play" class="card" hidden>
+  <div class="row"><span class="pill" id="subject"></span><small id="counter"></small></div>
+  <progress id="progress" aria-label="Questions answered"></progress>
+  <h2 id="question" tabindex="-1"></h2>
+  <div class="choices" id="choices"></div>
+  <div id="response" aria-live="polite"></div>
+  <div class="actions"><button id="next" class="primary" hidden>Next question →</button><button id="end" class="secondary">Finish early</button></div>
+</section>
+<section id="result" class="card" hidden>
+  <span class="pill">Session results</span><h2 id="score" tabindex="-1"></h2>
+  <p id="summary"></p>
+  <div class="actions"><button id="retry" class="primary">Retry missed questions</button><button id="again" class="secondary">Build another quiz</button></div>
+  <div id="review"></div>
+</section>
+</main>
+<script>
+"use strict";
+// Each row holds the prompt, correct answer, three distractors, and feedback.
+// Tildes delimit fields so code examples can contain ordinary punctuation.
+const source = `#REST and HTTP
+What does REST stand for?~Representational State Transfer~Remote Execution Service Transfer~Resource Encoding and Server Transport~Reliable Endpoint Session Technology~REST names an architectural style for networked systems.
+Which REST constraint separates UI concerns from server-side data storage?~Client-server~Statelessness~Cacheability~Code on demand~Clients and servers can evolve their respective responsibilities separately.
+What does REST statelessness require?~Each request supplies the context needed to interpret it~Servers store no resources~Every response expires immediately~Clients use JSON~Resource data can persist between requests.
+Which constraint allows eligible responses to be reused?~Cacheability~Layered system~Uniform interface~Client-server~Caching rules determine whether reuse is permitted.
+Does REST require JSON?~No, representations may use other media types~Yes, for all requests~Only XML is permitted~Only HTML is permitted~JSON is one possible representation format.
+Which safe method retrieves a representation?~GET~POST~PUT~DELETE~GET requests retrieval of a representation.
+How does HEAD differ from GET?~The response has no content body~It cannot include headers~It changes the resource~It deletes the representation~HEAD requests the metadata associated with a GET response.
+Which method commonly creates a member of a collection?~POST~HEAD~TRACE~OPTIONS~The collection can process the submitted data and create a resource.
+Which method supplies replacement state for the target URI?~PUT~PATCH~GET~HEAD~A PUT requests creation or replacement at that target.
+Which method applies a partial modification?~PATCH~PUT~GET~HEAD~The patch document specifies changes to apply.
+What makes a request idempotent?~Repetition has the same intended server effect as one request~Every response has the same bytes~It can never fail~It must be safe~A retry can return a different status while preserving the intended effect.
+Which header identifies the media type being sent?~Content-Type~Accept~Allow~Location~Content-Type describes the message content.
+Which request header expresses preferred response media types?~Accept~Content-Type~Allow~Authorization~The client can list acceptable formats and preferences.
+Which header must an origin server include in a 405 response?~Allow~Accept~Host~Location~Allow lists the methods the resource supports.
+Which code explicitly indicates creation?~201~200~202~204~201 Created reports that the request created one or more resources.
+Which code signals acceptance for processing that may still be pending?~202~201~304~503~Acceptance does not guarantee eventual success.
+Which listed success status explicitly forbids response content?~204~200~201~206~A 204 response ends after its headers.
+What can a client reuse after a 304 response to a conditional GET?~Its stored representation~An unrelated cached page~A new response body in the 304~Expired login credentials~The server indicates that the stored representation can satisfy the request.
+Which temporary redirect requires method preservation when followed automatically?~307~301~302~304~307 preserves the original request method.
+Which permanent redirect requires method preservation when followed automatically?~308~301~303~307~308 pairs permanence with method preservation.
+Which code challenges a client that lacks valid authentication credentials?~401~403~404~409~401 is the authentication challenge response.
+Which code indicates that the server understands a request but refuses it?~403~401~404~409~A common reason is insufficient permission.
+Which code signals that a resource is gone and the condition is likely permanent?~410~404~503~504~410 conveys the server’s expectation about permanence.
+Which code means a known method is unsupported for this resource?~405~400~415~501~The response identifies supported methods in Allow.
+Which code indicates the client exceeded a rate limit?~429~409~503~408~429 means Too Many Requests.
+#SQL and relational databases
+Which standard SQL constraint designates the unique identifier for a row?~PRIMARY KEY~VIEW~DEFAULT~CHECK alone~Standard SQL requires non-null key columns. Ordinary SQLite rowid tables have a legacy null exception for some primary keys.
+Can a primary key use several columns?~Yes, as a composite key~Only for text columns~Only in SQLite~No~The combination of column values identifies the row.
+What does an enforced foreign key constrain?~References from child rows to an eligible parent key~The display order of rows~The uniqueness of every child value~The spelling of column names~Several child rows may refer to the same parent.
+Which SQL statement retrieves data?~SELECT~INSERT~UPDATE~DELETE~SELECT produces a query result.
+Which SQL statement adds rows?~INSERT~ALTER TABLE~DROP TABLE~SELECT~INSERT adds rows to an existing table.
+Which SQL statement modifies values in existing rows?~UPDATE~CREATE TABLE~GRANT~INSERT~UPDATE changes values in the rows it targets.
+What remains after an ordinary DELETE removes a table’s rows?~The table definition~Only the database name~No columns~No table~DELETE operates on rows.
+Which command changes a table’s structure?~ALTER TABLE~UPDATE TABLE~CHANGE ROW~MODIFY DATABASE~ALTER TABLE changes the schema.
+What is the risk of UPDATE without WHERE?~Every row can be modified~Only the first row changes~The table is dropped~The command always fails~The statement has no row filter.
+What is the risk of DELETE without WHERE?~Every row can be removed~Only the schema is removed~No rows qualify~Only indexes are removed~The statement targets the entire table’s rows.
+Which clause filters input rows before grouping?~WHERE~HAVING~ORDER BY~DISTINCT~WHERE determines which rows enter grouping.
+Which clause filters aggregate groups?~HAVING~WHERE~ORDER BY~LIMIT~HAVING can test an aggregate such as COUNT(*).
+Which clause specifies final result ordering?~ORDER BY~GROUP BY~WHERE~JOIN~ORDER BY supplies sort expressions.
+Is result order guaranteed without ORDER BY?~No~Yes, in insertion order~Yes, by primary key~Yes, in SQLite~A particular execution plan may happen to return a familiar order.
+What does an INNER JOIN return?~Matching row combinations~Every left row regardless of matches~Only unmatched rows~Every possible pair regardless of condition~The join condition determines which pairs qualify.
+Which rows does a LEFT JOIN preserve during the join?~Every left-side row~Only matched left-side rows~Every right-side row~Only unmatched right-side rows~An unmatched left row receives nulls for the right-side columns.
+What does COUNT(*) count?~All input rows~Distinct values only~Only rows without nulls~Only primary-key columns~Each input row contributes one to the count.
+What does COUNT(column) skip?~Rows where that column is NULL~Every duplicate~Zeros~False values~COUNT of an expression counts its non-null values.
+How do you test for a missing SQL value?~IS NULL~Equals NULL~LIKE NULL~BETWEEN NULL AND NULL~IS NULL directly tests missingness.
+What does % match in a SQL LIKE pattern?~Zero or more characters~Exactly one character~Exactly one digit~A space only~A trailing % allows any suffix, including an empty one.
+What does _ match in a SQL LIKE pattern?~Exactly one character~Zero or more characters~Only a digit~Only a space~The underscore is the single-character wildcard.
+Does BETWEEN include its endpoints?~Yes, both~Neither~Only the lower~Only the upper~For comparable non-null values, both bounds are inclusive.
+How does UNION combine compatible results?~It removes duplicate result rows~It keeps all duplicates~It joins columns side by side~It guarantees sorted results~UNION applies duplicate elimination.
+How does UNION ALL combine compatible results?~It retains duplicates~It deduplicates rows~It creates a table~It allows incompatible column counts~Each input contributes its rows.
+What does a full ROLLBACK cancel?~The current transaction’s uncommitted changes~Every previously committed transaction~All database indexes~The table definition unconditionally~Once a transaction commits, a later rollback cannot undo that commit.
+#FastAPI, SQLModel, and SQLite
+How do you create a FastAPI application after importing FastAPI?~app = FastAPI()~app = API()~FastAPI.start(app)~create_fastapi(app)~FastAPI() constructs the application object.
+Which decorator registers a GET handler?~@app.get("/items/")~@app.route_get~@get.app~@app.fetch~The decorator binds the path and HTTP method to the function.
+Where is FastAPI’s default Swagger UI?~/docs~/swagger~/openapi~/api/docs-only~Swagger UI is the interactive API documentation.
+Where is FastAPI’s default ReDoc page?~/redoc~/reference~/docs/redoc~/api/redoc-only~FastAPI serves its alternative documentation interface at /redoc.
+In /items/{item_id}, what kind of parameter is item_id?~Path~Query~Header~Cookie~Its value occupies a segment of the request path.
+In /items/?skip=10, what kind of parameter is skip?~Query~Path~Header~Body~The query string follows the question mark.
+Where does FastAPI normally read a Pydantic model handler parameter from?~Request body~URL fragment~Response body~Server log~The model describes the expected body structure.
+What helps FastAPI parse and validate handler inputs?~Type annotations~SQL indexes~CSS selectors~HTTP redirects~FastAPI uses declared types when processing request values.
+How does Query(le=100) handle the integer 500?~Rejects it during validation~Silently caps it at 100~Rounds it~Converts it to None~The constraint defines an upper bound.
+May a caller omit a query parameter declared as limit: int = 10?~Yes, it defaults to 10~No, int always means required~Only on POST~Only if nullable~The default supplies the missing value.
+May a caller omit a query parameter declared as q: str | None = None?~Yes, it defaults to None~No, every string is required~Only in headers~Only in paths~The declaration includes a default value.
+May a caller omit q: str | None when the query parameter has no default?~No, it is required~Yes, every nullable type is optional to omit~Only in Python 3.8~Only for response models~Allowing None as a value and allowing omission are different decisions.
+Which route should be declared first when /users/me and /users/{user_id} overlap?~/users/me~/users/{user_id}~Either always works~Only the parameter route is needed~FastAPI checks routes in declaration order.
+How can a handler signal a missing resource?~Raise HTTPException with status_code=404~Return an HTTPException object~Raise a 200 response~Always return None~Raising the exception selects the HTTP error response.
+What does response_model do?~Validates, documents, and filters output~Creates database tables~Disables OpenAPI~Only parses requests~The declared model defines the public response shape.
+Why define separate input and public-output models?~To omit sensitive fields from output~To disable validation~To force DELETE requests~To speed up SQL joins~A public model can leave out fields such as passwords.
+What does Depends declare?~A dependency~An index~A redirect~A response body~FastAPI resolves dependencies for handlers that request them.
+What is APIRouter for?~Grouping related routes~Opening a database transaction~Creating a browser session~Parsing JSON manually~Include the router to expose its routes in the application.
+What does UploadFile provide?~File metadata and a spooled file interface~Only a file name~Only plain-text responses~Database migrations~The handler can read the uploaded file and inspect metadata.
+When does a FastAPI BackgroundTasks task run?~After the response is sent~Before validation~Before routing~Only after a restart~The client can receive the response before the task finishes.
+What does await call_next(request) do in HTTP middleware?~Passes the request onward~Deletes the request~Creates a table~Stops all handlers~The middleware receives the downstream response.
+For ordinary HTTP URLs, what determines browser origin?~Scheme, host, and effective port~Path and query~Page title and fragment~Method and body~Changing the port can produce a different origin.
+What does table=True mean on a SQLModel class?~It is a database table model~It is only a response schema~It is a router~It cannot be queried~The model contributes table metadata.
+What does SQLModel.metadata.create_all(engine) normally create?~Missing registered tables~Migrations for changed columns~Deleted rows~Indexes on every field~Schema changes to existing tables require separate migration work.
+What does session.get(Hero, hero_id) return if no such row exists?~None~An empty table~A new Hero~An automatic HTTP 404~The handler can translate None into an HTTP error.
+#Python project management with uv
+What does uv init create?~A project~A database~A browser bundle~A Docker image~It initializes project files and metadata.
+Where are uv project metadata and dependency declarations kept?~pyproject.toml~uv.lock only~.venv/config~requirements.lock only~pyproject.toml describes the project’s requirements.
+What does uv add requests do?~Adds requests to project dependencies~Only runs a temporary script~Removes requests~Only builds a wheel~uv updates the project metadata and resolution as needed.
+How do you add pytest to the dev group?~uv add --dev pytest~uv dev pytest~uv test add pytest~uv add --runtime pytest~The --dev flag selects the development group.
+What does uv.lock record?~Resolved package versions~Application source code~Browser cookies~Database rows~The resolution supports reproducible environments.
+Should a managed application normally commit uv.lock?~Yes~Never~Only on Windows~Only for libraries~Sharing the resolution helps reproduce the environment.
+What does a default uv sync do?~Updates the lockfile as needed and syncs the environment~Only lists packages~Publishes to PyPI~Deletes pyproject.toml~An exact sync normally removes extraneous packages.
+What does uv run script.py do inside a project for a script without inline metadata?~Runs it in the project environment~Only formats it~Always requires manual activation~Builds a web page~uv can create and sync the environment for the run.
+What is the default uv project environment directory?~.venv~uv-env~venv.lock~environment.toml~The environment is local to the project by default.
+What does uv venv --python 3.12 request?~A virtual environment using Python 3.12~A package named python~A lockfile upgrade~A Docker runtime~The flag selects the interpreter version.
+What does uv python install 3.12 install?~A managed Python interpreter~A project dependency named 3.12~A database~A test suite~uv can manage interpreter installations.
+Where does uv python pin 3.12 record the version request?~.python-version~uv.env~package.json~dist/~The project can use the recorded interpreter preference.
+What does uv tree display?~Project dependency relationships~HTTP routes~Source file hierarchy~HTML heading structure~The output shows the project’s dependency tree.
+What does uv lock --check do?~Checks lockfile freshness without updating it~Upgrades every package~Installs Python~Deletes the lockfile~It checks whether the current lockfile is up to date.
+What does uv lock --upgrade-package requests target?~The locked version of requests~Removing requests~Upgrading Python itself~Building every member~The named package is targeted for an upgrade during resolution.
+What does uv sync --no-dev exclude?~The dev dependency group~All runtime dependencies~The project itself~The lockfile~A dependency can still be installed if another included requirement needs it.
+How does uv sync --locked handle a lockfile that needs updating?~It fails~It silently rewrites it~It deletes the environment~It skips every package~Locked mode requires an up-to-date lockfile.
+What does uv sync --frozen do?~Uses the existing lockfile without a freshness check~Pins Python~Rebuilds every package~Runs only tests~Frozen mode uses the existing resolution.
+What kind of workflow does uv pip install support?~A pip-compatible installation workflow~SQL transactions~FastAPI routing~Browser rendering~The uv pip commands work with Python environments.
+What does uv pip freeze report?~Installed packages and versions~Only outdated packages~Git commits~HTML elements~It reports the selected environment’s installed packages.
+What does uv pip check inspect?~Installed dependency consistency~HTTP statuses~CSS specificity~SQL nullability~It checks whether installed packages meet their dependency requirements.
+What is uvx shorthand for?~uv tool run~uv tool install~uv run --dev~uv pip check~It runs a tool in an isolated tool environment.
+What does uv tool install ruff do?~Installs Ruff as an isolated CLI tool~Adds Ruff to project runtime dependencies~Builds the project wheel~Deletes Ruff~Tool installations are managed separately from project dependencies.
+What does a default uv build produce for a buildable package?~Source and wheel distributions in dist/~A running server~Only a lockfile~A database~Uploading the distributions is a separate operation.
+What does uv pip install -e . do?~Installs the current package in editable mode~Erases the package~Installs only docs~Compiles Python~An editable installation reflects changes to local source.
+#JavaScript and browser APIs
+What binding does let declare?~A reassignable block-scoped binding~A deeply immutable value~A function-scoped constant~A CSS variable~The binding can receive a new value within its scope.
+What does const prevent?~Reassigning the binding~Mutating every nested object~Reading the value~Calling a function~A const object can still have mutable properties.
+What does === avoid?~Type coercion during comparison~All comparisons~Boolean operands~Null operands~Strict equality compares without converting operand types.
+What is typeof null?~"object"~"null"~"undefined"~"empty"~This is a historical JavaScript behavior.
+Which expression checks whether a value is an array?~Array.isArray(value)~typeof value === "array"~value.isArray~Array.type(value)~Array.isArray performs the array check.
+When does x ?? fallback use fallback?~When x is null or undefined~Whenever x is zero~Whenever x is false~Whenever x is an empty string~Nullish coalescing preserves other falsy values.
+When does x || fallback use fallback?~When x is falsy~Only for null~Only for undefined~Only for arrays~Examples of falsy values include zero, false, and an empty string.
+Which delimiters create a template literal?~Backticks~Single quotes~Double brackets~Parentheses~Template literals also support embedded expressions.
+What does destructuring do?~Extracts properties or elements into bindings~Deep-clones objects~Sorts arrays~Serializes JSON~A pattern describes which values to unpack.
+What kind of copy do array and object spread normally make?~Shallow~Recursive deep copy~A database copy~No new outer object~Nested object references can still be shared.
+What does for...of iterate?~Values produced by an iterable~Enumerable property names~Only object keys~Function parameters~Arrays supply their elements through their iterator.
+What does for...in enumerate?~Enumerable string-keyed property names~Only own array values~Promise results~Only DOM nodes~Inherited enumerable string keys can also appear.
+What does array.push(value) do?~Appends to the array~Removes the first element~Transforms every element~Finds a match~push mutates the array and returns its new length.
+What does array.filter(test) return?~A new array of matching elements~The first match only~A boolean~Always the original array~Elements whose callbacks pass are retained.
+What does array.map(fn) produce?~A new array of callback results~The first match~Always a Promise~No result~Each visited element contributes a transformed value.
+What does array.find(test) return when a match exists?~The first matching element~All matches~A count~A sorted array~It returns undefined if there is no match.
+What does array.some(test) determine?~Whether any element passes~Whether every element passes~The array length~The number of matches~The result is a boolean.
+What does Array.prototype.forEach() return?~undefined~A transformed array~The first element~A Promise~It discards callback return values.
+When does a JavaScript default parameter apply?~When the argument is undefined~Whenever the argument is null~Whenever it is false~Only when the argument is zero~Omitting the argument also gives it the value undefined.
+What does calling a non-generator async function return?~A Promise~A plain string~A generator~A callback~The function’s result or exception determines the promise outcome.
+What happens to Promise.all if one input rejects?~Its returned promise rejects~It always fulfills~It ignores the rejection~It retries automatically~Fulfillment requires all the inputs to fulfill.
+What does JSON.parse do?~Turns JSON text into a JavaScript value~Serializes a value~Executes JavaScript source~Formats HTML~The input must use valid JSON syntax.
+For a plain object containing JSON-compatible data, what does JSON.stringify return?~JSON text~Parsed HTML~Executable functions~A deep-cloned object~It serializes the object into text.
+When several elements match a valid selector, what does querySelector return?~The first matching element~All matches in an array~A Promise~Only the matching IDs~It returns null if nothing matches.
+In a non-passive listener for a cancelable event, what does preventDefault do?~Cancels the default action~Stops bubbling automatically~Stops every listener~Deletes the event~Event propagation can still continue.
+#HTML and accessibility
+Where do a document’s title and page-level metadata normally go?~head~footer~figure~main~The head holds document metadata.
+Which element represents the page’s dominant content?~main~span~title~aside~main identifies the principal content area.
+How many page-level h1 headings does the study guide generally recommend?~One~None~One per paragraph~One per button~A clear page heading anchors the document structure.
+What does an a element with an href create?~A link~A form input~A table row~A heading~The href supplies the destination.
+What does href="#details" normally target?~The same-page element with id="details"~A new origin~A CSS download~A form submission~This is a fragment link.
+What is the uniqueness rule for an HTML id?~It must be unique within its element tree~It must be numeric~It must equal a class~It may freely repeat~In an ordinary document, give each element a distinct ID.
+Which element represents an unordered list?~ul~ol~dl~caption~Use ul when item order does not determine meaning.
+Which element represents an ordered sequence?~ol~ul~figure~fieldset~Use ol when the sequence matters.
+Which elements form a description list?~dl, dt, dd~ul, li, p~table, tr, td~form, label, input~The list groups terms with their descriptions.
+What does figure represent?~Self-contained content with an optional caption~Only a form~Only navigation~Only a database table~A figcaption can describe a diagram, photo, or code listing.
+What does th mean inside a table?~Header cell~Data paragraph~Form action~Image alternative~Header cells describe associated data.
+What does scope on a table header help express?~Which cells the header applies to~Image loading~HTTP caching~CSS priority~Common scope values include row and col.
+What does meaningful alt text provide?~A text alternative for an informative image~Only a tooltip~A CSS class~A filename requirement~It communicates the image’s meaning in context.
+Which alt value suits a purely decorative image?~alt=""~alt="decorative image" in all cases~Always omit alt~Use title alone~An empty alternative allows assistive technology to skip decoration.
+Why should title alone not replace alt on an informative image?~It is an unreliable text alternative~It changes the pixels~It only works in tables~It is never shown by browsers~Use alt to communicate the image’s purpose.
+Which attributes explicitly associate a label with a control?~Label for and matching control id~Matching class names~Placeholder alone~Matching names alone~The label’s for value references the control’s ID.
+Is a placeholder a reliable substitute for a visible label?~No~Always~Only on mobile~Only for screen readers~Placeholder text can disappear as the user types.
+What does required mean on a text input during native validation?~It must have a value~It must contain digits~It must have a label~It must be authenticated~An empty required text field fails the valueMissing check.
+For a normal GET or POST submission, what does form method choose?~The HTTP method~The destination URL~The page language~The table scope~The form’s method controls how the data is submitted.
+What does form action specify?~The submission destination~The input type~The CSS file~The form label~It supplies the target URL.
+Which button type is intended for an ordinary non-submitting button?~type="button"~type="submit"~type="form"~type="cancel-submit"~Use an explicit button type for an in-form action.
+What do fieldset and legend provide together?~A group of controls with a group label~A table~A script loader~HTTP headers~The legend explains the purpose of related controls.
+What does inputmode provide?~A virtual-keyboard hint~A validation rule~An HTTP method~A required label~It suggests an input interface to the browser.
+What do details and summary provide?~An expandable disclosure~A table header~A script loader~A form action~The summary labels the content the user can expand.
+What does lang on html communicate?~The document’s language~CSS specificity~Database indexing~Redirect behavior~Assistive technology can use it to select pronunciation.
+#CSS layout and selectors
+What does .card select?~Elements with class card~Only the ID card~Only descendants of cards~Every element~A dot introduces a class selector.
+What does #card select?~An element whose ID is card~Every card class~Only links~All descendants~The hash introduces an ID selector.
+What does A > B select?~B elements directly under A~Every B descendant at any depth~Only adjacent siblings~A elements with B attributes~The child combinator requires a direct parent-child relationship.
+What does A B select?~B descendants of A at any depth~Only siblings~Only direct children~Only IDs~Whitespace is the descendant combinator.
+Which value does a class word-selector for active match?~The separate class token active~Any substring containing active~Only the ID active~Every focused element~The CSS attribute word-match operator tests whitespace-separated words.
+Which single selector contributes more specificity, an ID or a class?~An ID~A class~They contribute equally~Neither contributes~Specificity compares the ID component before the class component.
+How much specificity does the universal selector add?~None~One ID~One class~One element~The universal selector contributes zero specificity.
+What does display: flex establish?~A flex container~A fixed element~A new document~A grid container~Its in-flow children participate as flex items.
+With horizontal writing mode and flex-direction: row, which way is the main axis?~Horizontal~Always vertical~Along the z axis~Diagonal~A flex row follows the inline axis.
+Which property distributes free space along the flex main axis?~justify-content~align-items~object-fit~z-index~It positions or distributes items along that axis.
+Which property sets the default cross-axis alignment of flex items?~align-items~justify-content~grid-column~overflow~Individual items may override it with align-self.
+Which property defines explicit grid column tracks?~grid-template-columns~flex-columns~grid-axis~column-layout~It supplies column track sizes.
+What does fr represent in a grid track size?~A share of leftover space~A fixed pixel~A frame rate~A font ratio~Flexible tracks share the available leftover space.
+What does gap provide in grid or flex layout?~Spacing between tracks or items~Only outer margin~A stacking context~Overflow clipping~It creates gutters within the layout.
+What does a relatively positioned block parent establish for its absolute child?~A positioning containing block~A new HTTP origin~A hidden element~An automatic grid~The child can position itself relative to the parent’s padding box.
+What happens to an absolutely positioned element’s normal-flow space?~The element is removed from normal flow~It always reserves that space~It becomes a flex row~It follows browser history~Its positioning is resolved separately from normal flow.
+On screen, what positions a fixed element when no ancestor establishes its fixed containing block?~The layout viewport~The nearest paragraph~The document title~Always the flex parent~Certain ancestors, such as transformed ones, can establish a different containing block.
+What happens to a sticky element with top: 0 during scrolling?~It keeps its flow space and can stick at the top inset~It leaves normal flow when stuck~It never responds to scrolling~It always covers the viewport~Its containing block limits how far it can move.
+Why can a very large z-index still appear underneath another element?~Stacking contexts limit comparisons~Margins always override it~Only zero is valid~Browsers ignore z-index~A child’s z-index is evaluated within its stacking context.
+What does border-box include in the declared width?~Content, padding, and border~Margin alone~Content alone~The viewport~Margins remain outside the border box.
+Where is padding?~Between content and border~Outside the margin~Above the viewport~Only around text nodes~Padding adds internal spacing.
+What does display: none do to the element’s box?~Removes it from layout~Preserves its space~Only makes it transparent~Fixes it to the viewport~No layout box is generated for the element.
+What does visibility: hidden do?~Hides the element while preserving its layout space~Removes its box~Deletes its children~Makes it fixed~The invisible box still participates in layout.
+What does opacity: 0 do?~Makes the element transparent while preserving layout~Removes its box~Disables all CSS~Sets display to none~Opacity affects painting.
+What does rem normally measure relative to?~Root font size~Parent width~Viewport height~Line length~One rem corresponds to the root element’s font size.
+#Mixed application review
+An endpoint only accepts JSON. It rejects an image/png upload because of its format. Which status fits?~415~404~304~308~415 means Unsupported Media Type.
+A client can accept several response formats. Which header states its preference?~Accept~Content-Type~Location~Allow~Accept is used for response content negotiation.
+You grouped active employees by department. Which clause keeps groups with more than five rows?~HAVING~WHERE~DISTINCT~ORDER BY~HAVING COUNT(*) > 5 filters the groups.
+Which join keeps customers who have no matching orders?~Customers LEFT JOIN orders~Orders INNER JOIN customers~CROSS JOIN only~UNION ALL only~Customers must be the preserved side of the outer join.
+A PATCH handler should change only submitted fields. Which model operation fits?~model_dump(exclude_unset=True)~model_dump(include_all=True)~DROP TABLE~Query(le=0)~It distinguishes omitted fields from fields explicitly supplied.
+A FastAPI request needs a session that closes afterward. Which design fits?~Yield a session inside a dependency context manager~Never close a global session~Use a response model alone~Use a CSS dependency~The context manager handles cleanup.
+An existing SQLModel table needs a changed column. What will running create_all alone do?~Leave the existing schema unmigrated~Delete all rows~Always apply the change~Turn the table into a view~create_all creates missing tables. Existing schema changes need migration work.
+Which uv file helps a teammate reproduce resolved dependency versions?~uv.lock~index.html~Only README.txt~Only the .venv directory~The lockfile records the resolution.
+How do you make a package available for one uv script run without adding a project dependency?~uv run --with package script.py~uv add --dev package~uv remove package~uv build --with package~The added requirement applies to that invocation.
+Which fallback operator preserves zero but handles null?~??~||~&&~==~Nullish coalescing uses the fallback for null or undefined.
+Which loop gives you array values directly?~for...of~for...in~while...property~for...keys~Arrays are iterable over their elements.
+Which property safely inserts user text into an ordinary paragraph as text?~textContent~innerHTML~outerHTML~document.write~Text content is interpreted as text instead of markup.
+A single listener on a list handles clicks from many descendant buttons. What is the pattern?~Event delegation~A Promise chain~A CSS cascade~A database join~Bubbling lets a common ancestor handle descendant interactions.
+A form uses only placeholder text to identify an input. What is the accessibility issue?~It lacks a reliable persistent label~The form must use GET~The control cannot have an ID~The browser cannot submit it~A visible associated label remains available as someone types.
+An image communicates important information. What should its HTML provide?~Meaningful alt text~Only a title~An omitted alt attribute~Only a CSS background~A text alternative conveys the purpose in context.
+How can a navigation link jump to the details section of the same page?~Use href="#details" with a matching ID~Use a foreign key~Use position: fixed~Use a response model~The URL fragment identifies the target.
+Which property spaces flex items along a horizontal main axis?~justify-content~align-items~object-fit~grid-template-columns~justify-content distributes main-axis free space.
+Which rule hides a box while preserving the space it occupies?~visibility: hidden~display: none~position: absolute alone~overflow: delete~The hidden box keeps its layout space.
+A card’s declared width needs to include padding. Which setting fits?~box-sizing: border-box~box-sizing: content-outside~position: fixed~display: none~The declared size includes padding and borders.
+A server accepts work for later processing before knowing the outcome. Which code fits?~202~201~204~504~202 Accepted signals pending processing.
+Why can a client repeat an identical PUT with the same intended server effect?~Idempotence~CORS~A cache miss~Specificity~PUT expresses the desired state at the target.
+Which expression counts every row even when one column contains nulls?~COUNT(*)~COUNT(nullable_column)~AVG(NULL)~DISTINCT NULL~Counting rows includes rows with null-valued fields.
+Which FastAPI feature filters private fields from an ordinary model-backed response?~response_model~UploadFile~APIRouter alone~BackgroundTasks~Declare an output model containing the public fields.
+Which browser API queues a callback as a microtask before the next timer task?~queueMicrotask~setTimeout~localStorage~querySelectorAll~The browser drains queued microtasks before taking the next task.
+Which CSS feature detects a user preference for reduced animation?~prefers-reduced-motion media query~z-index~grid-column~letter-spacing~The media feature lets styles respond to the user's motion preference.`;
+
+const el=id=>document.getElementById(id);
+let bank=[],topicName="",deck=[],answers=[],index=0,locked=false;
+for(const line of source.split("\n")){
+  if(line.startsWith("#")){topicName=line.slice(1);continue}
+  const [q,right,b,c,d,why]=line.split("~");
+  bank.push({q,right,opts:[right,b,c,d],why,topic:topicName});
+}
+function shuffled(items){
+  const copy=items.slice();
+  for(let i=copy.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[copy[i],copy[j]]=[copy[j],copy[i]]}
+  return copy;
+}
+function show(id){for(const name of ["setup","play","result"])el(name).hidden=name!==id}
+function updateTopics(original=false){
+  el("topic").replaceChildren(new Option("All topics",""));
+  for(const t of new Set(bank.map(x=>x.topic)))el("topic").add(new Option(t,t));
+  el("bankCount").textContent=bank.length+" distinct questions";
+  el("description").textContent=(original?"Original bank loaded. ":"")+"Choose a topic and session length. Answer one question at a time, then check the explanation.";
+  lengths();
+}
+function pool(){return bank.filter(x=>!el("topic").value||x.topic===el("topic").value)}
+function lengths(){
+  const count=pool().length,old=Number(el("length").value)||10;
+  el("length").replaceChildren();
+  for(const n of [...new Set([5,10,25,50,count].filter(n=>n<=count))].sort((a,b)=>a-b))
+    el("length").add(new Option(n===count?"All "+n:String(n),n));
+  el("length").value=String([...el("length").options].some(x=>Number(x.value)===old)?old:count);
+}
+function begin(list){
+  if(!list.length)return;
+  deck=list;answers=[];index=0;show("play");render();
+}
+function render(){
+  const item=deck[index];locked=false;
+  el("subject").textContent=item.topic;
+  el("counter").textContent=`Question ${index+1} of ${deck.length}`;
+  el("progress").max=deck.length;el("progress").value=index;
+  el("question").textContent=item.q;
+  el("choices").replaceChildren();el("response").replaceChildren();el("next").hidden=true;
+  shuffled(item.opts).forEach((value,i)=>{
+    const button=document.createElement("button"),letter=document.createElement("span"),label=document.createElement("span");
+    button.className="choice";letter.className="letter";letter.textContent="ABCD"[i];
+    label.textContent=value;button.append(letter,label);button.dataset.value=value;
+    button.onclick=()=>answer(item,value);el("choices").append(button);
+  });
+  el("question").focus();
+}
+function answer(item,picked){
+  if(locked)return;locked=true;
+  const correct=picked===item.right;answers.push({item,picked,correct});
+  for(const b of el("choices").children){
+    b.disabled=true;
+    if(b.dataset.value===item.right)b.classList.add("good");
+    else if(b.dataset.value===picked)b.classList.add("bad");
+  }
+  const box=document.createElement("div"),title=document.createElement("strong"),why=document.createElement("span");
+  box.className="feedback";title.textContent=correct?"Correct":"Correct answer: "+item.right;
+  why.textContent=item.why;box.append(title,why);el("response").append(box);
+  el("progress").value=index+1;
+  el("next").textContent=index+1===deck.length?"See results →":"Next question →";
+  el("next").hidden=false;el("next").focus();
+}
+function finish(){
+  const missed=answers.filter(a=>!a.correct),right=answers.length-missed.length;
+  show("result");el("score").textContent=answers.length?`${right} of ${answers.length} correct`:"No questions answered";
+  const remaining=deck.length-answers.length;
+  el("summary").textContent=answers.length
+    ?`${Math.round(right/answers.length*100)}% on answered questions. ${remaining?remaining+" unanswered.":missed.length?"Review your missed questions below.":"You answered every question correctly."}`
+    :"Start another session whenever you’re ready.";
+  el("review").replaceChildren();
+  missed.forEach(({item,picked})=>{
+    const wrap=document.createElement("details"),heading=document.createElement("summary"),p=document.createElement("p"),why=document.createElement("p");
+    heading.textContent=item.q;p.textContent=`Your answer: ${picked}. Correct answer: ${item.right}.`;why.textContent=item.why;
+    wrap.append(heading,p,why);el("review").append(wrap);
+  });
+  el("retry").hidden=!missed.length;
+  el("retry").onclick=()=>begin(shuffled(missed.map(a=>a.item)));
+  el("score").focus();
+}
+function parseBank(text){
+  let topic="Mixed review",current=null,parsed=0;
+  const unique=new Map();
+  function flush(){
+    if(!current)return;
+    const {q,opts,key,answerText,why}=current,right=opts["ABCD".indexOf(key)];
+    if(!q||opts.filter(Boolean).length!==4||new Set(opts).size!==4||!right||right!==answerText||!why)
+      throw Error("Entry "+current.num+" has an incomplete question or mismatched answer key.");
+    const previous=unique.get(q);
+    if(previous&&previous.right!==right)throw Error("Two copies of a question have conflicting answers.");
+    if(!previous)unique.set(q,{q,opts,right,why,topic:current.topic});
+    parsed++;current=null;
+  }
+  for(const raw of text.replace(/^\uFEFF/,"").split(/\r?\n/)){
+    const line=raw.trim();let m;
+    if((m=line.match(/^## (.+)$/))){flush();topic=m[1];continue}
+    if((m=line.match(/^### (\d+)\.\s*(.*)$/))){flush();current={num:m[1],topic,q:"",opts:[],key:"",answerText:"",why:""};continue}
+    if(!current||!line)continue;
+    if((m=line.match(/^[-*] ([A-D])\.\s*(.+)$/))){current.opts["ABCD".indexOf(m[1])]=m[2];continue}
+    if((m=line.match(/^\*\*Answer:\*\*\s*([A-D])\.\s*(.+)$/))){current.key=m[1];current.answerText=m[2];continue}
+    if((m=line.match(/^\*\*Why:\*\*\s*(.+)$/))){current.why=m[1];continue}
+    if(!current.opts.length)current.q+=(current.q?" ":"")+line;
+  }
+  flush();if(!unique.size)throw Error("No questions found. Select the final exam question bank Markdown file.");
+  return {items:[...unique.values()],parsed};
+}
+el("file").onchange=async e=>{
+  const file=e.target.files[0];if(!file)return;
+  try{
+    const {items,parsed}=parseBank(await file.text());
+    bank=items;updateTopics(true);
+    el("fileNote").textContent=`Loaded ${items.length} distinct questions from ${parsed} entries.`;
+  }catch(err){el("fileNote").textContent=err.message+" The current quiz bank is still available."}
+};
+el("start").onclick=()=>begin(shuffled(pool()).slice(0,Number(el("length").value)));
+el("next").onclick=()=>{if(!locked)return;if(index+1===deck.length)finish();else{index++;render()}};
+el("end").onclick=finish;
+el("again").onclick=()=>{show("setup");el("topic").focus()};
+el("topic").onchange=lengths;
+updateTopics();
+</script>
+</body>
+</html>
